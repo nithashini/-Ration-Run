@@ -272,28 +272,58 @@ function getNearestInteractableSurvivor() {
   return best;
 }
 
+function getNearestSupplyCrate() {
+  let best = null;
+  let bestDist = INTERACT_RANGE;
+  for (const box of foodBoxes) {
+    if (box.remaining <= 0) continue;
+    const d = distance(player.x, player.y, box.x, box.y);
+    if (d < bestDist) {
+      bestDist = d;
+      best = box;
+    }
+  }
+  return best;
+}
+
 function interactWithSurvivor() {
   if (gameState !== "playing") return;
-  const s = getNearestInteractableSurvivor();
-  if (!s) return;
 
-  if (player.foodCarried > 0 && s.foodReceived < s.foodNeeded) {
-    player.foodCarried -= 1;
-    s.foodReceived += 1;
-    s.hunger = Math.min(100, s.hunger + 38);
-    if (s.foodReceived >= s.foodNeeded) {
-      s.state = "following";
-      s.hunger = 100;
-      addFloatingText(s.x, s.y - 34, "Following you!", "#86efac");
-      playTone(620, 0.14, "triangle");
+  // 1. Prioritize nearby waiting survivor
+  const s = getNearestInteractableSurvivor();
+  if (s) {
+    if (player.foodCarried > 0 && s.foodReceived < s.foodNeeded) {
+      player.foodCarried -= 1;
+      s.foodReceived += 1;
+      s.hunger = Math.min(100, s.hunger + 38);
+      if (s.foodReceived >= s.foodNeeded) {
+        s.state = "following";
+        s.hunger = 100;
+        addFloatingText(s.x, s.y - 34, "Following you!", "#86efac");
+        playTone(620, 0.14, "triangle");
+      } else {
+        addFloatingText(s.x, s.y - 34, `Fed ${s.foodReceived}/${s.foodNeeded}`, "#fde68a");
+        playTone(500, 0.1, "sine");
+      }
+      updateHUD();
     } else {
-      addFloatingText(s.x, s.y - 34, `Fed ${s.foodReceived}/${s.foodNeeded}`, "#fde68a");
-      playTone(500, 0.1, "sine");
+      addFloatingText(s.x, s.y - 34, `Need ${s.foodNeeded - s.foodReceived} food!`, "#fca5a5");
+      playTone(220, 0.1, "sawtooth");
     }
+    return;
+  }
+
+  // 2. Otherwise collect from nearby food supply crate
+  const box = getNearestSupplyCrate();
+  if (box && box.remaining > 0) {
+    box.remaining -= 1;
+    if (box.remaining <= 0) {
+      box.collected = true;
+    }
+    player.foodCarried += 1;
+    addFloatingText(box.x, box.y - 26, "+1 Food", "#fde68a");
+    playTone(580, 0.08, "sine");
     updateHUD();
-  } else {
-    addFloatingText(s.x, s.y - 34, `Need ${s.foodNeeded - s.foodReceived} food!`, "#fca5a5");
-    playTone(220, 0.1, "sawtooth");
   }
 }
 
@@ -324,10 +354,15 @@ function initGame() {
     hunger: s.startHunger ?? 75,
   }));
 
-  foodBoxes = level.foodBoxes.map((b) => ({
-    ...b,
-    collected: false,
-  }));
+  foodBoxes = level.foodBoxes.map((b, i) => {
+    const qty = b.amount ?? (i % 3 === 0 ? 2 : 1);
+    return {
+      ...b,
+      amount: qty,
+      remaining: qty,
+      collected: false,
+    };
+  });
 
   deliveredFood = 0;
   totalSurvivors = survivors.length;
@@ -488,18 +523,8 @@ function update(dt) {
 
   applyEnvironmentCollisions(player);
 
-  // Food box pickup
+  // Food crates are now collected manually with [E] when nearby
   let hudDirty = false;
-  for (const box of foodBoxes) {
-    if (box.collected) continue;
-    const d = distance(player.x, player.y, box.x, box.y);
-    if (d < player.radius + box.size * 0.7) {
-      box.collected = true;
-      player.foodCarried += 1;
-      hudDirty = true;
-      playTone(580, 0.08, "sine");
-    }
-  }
 
   // Survivor hunger decay & following (waiting survivors require interaction with E)
   let targetX = player.x;
@@ -943,43 +968,88 @@ function drawRocks() {
 }
 
 function drawFoodBoxes() {
+  const nearestCrate = gameState === "playing" && !getNearestInteractableSurvivor()
+    ? getNearestSupplyCrate()
+    : null;
+
   for (const box of foodBoxes) {
-    if (box.collected) continue;
     const half = box.size / 2;
-    const bob = Math.sin(pulseTime * 3.5 + box.x * 0.05) * 2;
+    const isEmpty = box.remaining <= 0;
+    const isNear = nearestCrate === box;
+    const bob = isEmpty ? 0 : Math.sin(pulseTime * 3.5 + box.x * 0.05) * 1.8;
 
     ctx.save();
     ctx.translate(box.x, box.y + bob);
 
-    // Pickup glow
-    ctx.fillStyle = "rgba(255, 212, 82, 0.22)";
-    ctx.beginPath();
-    ctx.arc(0, 0, half + 8, 0, Math.PI * 2);
-    ctx.fill();
+    if (!isEmpty) {
+      // Pickup glow
+      ctx.fillStyle = isNear ? "rgba(253, 224, 71, 0.38)" : "rgba(255, 212, 82, 0.2)";
+      ctx.beginPath();
+      ctx.arc(0, 0, half + (isNear ? 11 : 7), 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Shadow
-    ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+    ctx.fillStyle = "rgba(0, 0, 0, 0.32)";
     ctx.beginPath();
     ctx.ellipse(0, half + 3 - bob, half * 0.9, 5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Wooden supply crate body
-    ctx.fillStyle = "#c98b32";
-    ctx.strokeStyle = "#3e2712";
-    ctx.lineWidth = 2.5;
+    // Wooden supply crate body (dimmed when empty)
+    ctx.fillStyle = isEmpty ? "#574a3a" : "#c98b32";
+    ctx.strokeStyle = isNear ? "#fde047" : "#3e2712";
+    ctx.lineWidth = isNear ? 3 : 2.5;
     ctx.beginPath();
     ctx.roundRect(-half, -half, box.size, box.size, 5);
     ctx.fill();
     ctx.stroke();
 
-    // Plank line
-    ctx.fillStyle = "#e3ad54";
-    ctx.fillRect(-half + 3, -half + 3, box.size - 6, box.size - 6);
+    if (isEmpty) {
+      // Empty / opened crate interior
+      ctx.fillStyle = "#332a21";
+      ctx.fillRect(-half + 4, -half + 4, box.size - 8, box.size - 8);
+      ctx.fillStyle = "rgba(255,255,255,0.45)";
+      ctx.font = "700 8px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("EMPTY", 0, 0.5);
+    } else {
+      // Plank line
+      ctx.fillStyle = "#e3ad54";
+      ctx.fillRect(-half + 3, -half + 3, box.size - 6, box.size - 6);
 
-    // Ration cross emblem
-    ctx.fillStyle = "#b93c2e";
-    ctx.fillRect(-half + 6, -3, box.size - 12, 6);
-    ctx.fillRect(-3, -half + 6, 6, box.size - 12);
+      // Ration cross emblem
+      ctx.fillStyle = "#b93c2e";
+      ctx.fillRect(-half + 6, -3, box.size - 12, 6);
+      ctx.fillRect(-3, -half + 6, 6, box.size - 12);
+
+      // Remaining supply badge on crate corner
+      ctx.fillStyle = "#161815";
+      ctx.strokeStyle = "#f2b749";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(half - 2, -half + 2, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#fde68a";
+      ctx.font = "800 10px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(box.remaining, half - 2, -half + 2.5);
+
+      // Interactive prompt when player approaches
+      if (isNear) {
+        ctx.fillStyle = "#f2b749";
+        ctx.beginPath();
+        ctx.roundRect(-38, -half - 26, 76, 16, 5);
+        ctx.fill();
+
+        ctx.fillStyle = "#161815";
+        ctx.font = "800 10px 'Segoe UI', system-ui, sans-serif";
+        ctx.fillText("[E] Take Food", 0, -half - 17.5);
+      }
+    }
 
     ctx.restore();
   }
