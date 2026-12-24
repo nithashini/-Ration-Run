@@ -246,6 +246,9 @@ function renderLevelGrid() {
   });
 }
 
+let dustPuffs = [];
+let dustTimer = 0;
+
 function initGame() {
   const level = LEVELS[selectedLevelIndex];
   player = {
@@ -253,10 +256,17 @@ function initGame() {
     y: rescueArea.y + rescueArea.h + 44,
     radius: 16,
     speed: settings.playerSpeed,
+    vx: 0,
+    vy: 0,
     foodCarried: 0,
     dirX: 0,
     dirY: 1,
+    angle: Math.PI / 2,
+    animState: "idle", // "idle" | "walk" | "run"
+    animTime: 0,
   };
+  dustPuffs = [];
+  dustTimer = 0;
 
   survivors = level.survivors.map((s) => ({
     ...s,
@@ -353,25 +363,76 @@ function update(dt) {
 
   player.speed = settings.playerSpeed;
 
-  // Player movement
-  let dx = 0;
-  let dy = 0;
-  if (keys.has("ArrowUp") || keys.has("KeyW")) dy -= 1;
-  if (keys.has("ArrowDown") || keys.has("KeyS")) dy += 1;
-  if (keys.has("ArrowLeft") || keys.has("KeyA")) dx -= 1;
-  if (keys.has("ArrowRight") || keys.has("KeyD")) dx += 1;
+  // Player smooth velocity-based movement (WASD + Arrows, Shift to Run)
+  let inputX = 0;
+  let inputY = 0;
+  if (keys.has("ArrowUp") || keys.has("KeyW")) inputY -= 1;
+  if (keys.has("ArrowDown") || keys.has("KeyS")) inputY += 1;
+  if (keys.has("ArrowLeft") || keys.has("KeyA")) inputX -= 1;
+  if (keys.has("ArrowRight") || keys.has("KeyD")) inputX += 1;
 
-  if (dx !== 0 || dy !== 0) {
-    const len = Math.hypot(dx, dy);
-    dx /= len;
-    dy /= len;
-    player.dirX = dx;
-    player.dirY = dy;
-    player.x += dx * player.speed * dt;
-    player.y += dy * player.speed * dt;
-    player.moving = true;
+  const isRunning = keys.has("ShiftLeft") || keys.has("ShiftRight");
+  const hasInput = inputX !== 0 || inputY !== 0;
+
+  let targetVx = 0;
+  let targetVy = 0;
+  if (hasInput) {
+    const len = Math.hypot(inputX, inputY);
+    inputX /= len;
+    inputY /= len;
+    const maxSpeed = isRunning ? player.speed * 1.48 : player.speed;
+    targetVx = inputX * maxSpeed;
+    targetVy = inputY * maxSpeed;
+  }
+
+  // Smooth acceleration and deceleration
+  const accel = hasInput ? 14 : 16;
+  const blend = 1 - Math.exp(-accel * dt);
+  player.vx += (targetVx - player.vx) * blend;
+  player.vy += (targetVy - player.vy) * blend;
+
+  const speedNow = Math.hypot(player.vx, player.vy);
+  if (speedNow < 4 && !hasInput) {
+    player.vx = 0;
+    player.vy = 0;
+  }
+
+  player.x += player.vx * dt;
+  player.y += player.vy * dt;
+
+  // Update facing direction & animation state
+  if (speedNow > 12) {
+    player.dirX = player.vx / speedNow;
+    player.dirY = player.vy / speedNow;
+    player.angle = Math.atan2(player.dirY, player.dirX);
+    if (isRunning && hasInput) {
+      player.animState = "run";
+      player.animTime += dt * 15;
+    } else {
+      player.animState = "walk";
+      player.animTime += dt * 9.5;
+    }
   } else {
-    player.moving = false;
+    player.animState = "idle";
+    player.animTime += dt * 2.8;
+  }
+
+  // Dust puffs while running
+  dustTimer -= dt;
+  if (player.animState === "run" && dustTimer <= 0) {
+    dustTimer = 0.08;
+    dustPuffs.push({
+      x: player.x - player.dirX * 10 + (Math.random() - 0.5) * 8,
+      y: player.y - player.dirY * 10 + 10 + (Math.random() - 0.5) * 6,
+      r: 4 + Math.random() * 3,
+      life: 0.35,
+      maxLife: 0.35,
+    });
+  }
+  for (let i = dustPuffs.length - 1; i >= 0; i--) {
+    dustPuffs[i].life -= dt;
+    dustPuffs[i].r += dt * 12;
+    if (dustPuffs[i].life <= 0) dustPuffs.splice(i, 1);
   }
 
   applyEnvironmentCollisions(player);
@@ -930,7 +991,28 @@ function drawSurvivors() {
 }
 
 function drawPlayer() {
-  const bob = player.moving ? Math.sin(pulseTime * 16) * 1.6 : 0;
+  // Draw running dust puffs behind player
+  for (const p of dustPuffs) {
+    const alpha = (p.life / p.maxLife) * 0.42;
+    ctx.fillStyle = `rgba(226, 210, 178, ${alpha})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const isRunning = player.animState === "run";
+  const isWalking = player.animState === "walk";
+  const swing = isRunning
+    ? Math.sin(player.animTime) * 7
+    : isWalking
+    ? Math.sin(player.animTime) * 4.5
+    : 0;
+  const bob = isRunning
+    ? Math.abs(Math.sin(player.animTime)) * -3.5
+    : isWalking
+    ? Math.abs(Math.sin(player.animTime)) * -2
+    : Math.sin(player.animTime) * 1.1;
+
   ctx.save();
   ctx.translate(player.x, player.y + bob);
 
@@ -940,36 +1022,59 @@ function drawPlayer() {
   ctx.ellipse(0, player.radius + 3 - bob, player.radius * 0.9, 6, 0, 0, Math.PI * 2);
   ctx.fill();
 
+  // Animated body rotated toward movement direction
+  ctx.save();
+  ctx.rotate(player.angle);
+
+  // Feet / boots (stride animation)
+  ctx.fillStyle = "#3b2c1e";
+  ctx.beginPath();
+  ctx.ellipse(swing, -7, 5, 3.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(-swing, 7, 5, 3.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
   // Backpack
   ctx.fillStyle = "#6e4e2d";
   ctx.strokeStyle = "#241c13";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(-player.dirX * 8 - 8, -player.dirY * 8 - 6, 16, 12, 4);
+  ctx.roundRect(-15, -9, 10, 18, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  // Swinging arms
+  ctx.fillStyle = "#f2b749";
+  ctx.beginPath();
+  ctx.ellipse(-swing * 0.7 + 2, -13, 5.5, 3.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(swing * 0.7 + 2, 13, 5.5, 3.5, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
   // Shoulders / survival vest
-  ctx.fillStyle = "#f2b749";
-  ctx.strokeStyle = "#241c13";
+  ctx.fillStyle = isRunning ? "#fbbf24" : "#f2b749";
   ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.ellipse(0, 2, player.radius * 0.95, player.radius * 0.78, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, 11, 13.5, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  // Head / cap
+  // Head
   ctx.fillStyle = "#f5caa4";
   ctx.beginPath();
-  ctx.arc(0, -1, player.radius * 0.56, 0, Math.PI * 2);
+  ctx.arc(2, 0, 8.8, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  // Facing visor
+  // Cap & visor
   ctx.fillStyle = "#2e3d30";
   ctx.beginPath();
-  ctx.arc(player.dirX * 5.5, player.dirY * 5.5 - 1, 5, 0, Math.PI * 2);
+  ctx.arc(1, 0, 8.2, Math.PI * 0.5, Math.PI * 1.5);
   ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(8.5, 0, 4.5, 6.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
 
   // Label
   if (settings.showLabels) {
