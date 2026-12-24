@@ -35,6 +35,76 @@
 
     <main class="canvas-wrap">
       <canvas id="gameCanvas" width="960" height="580"></canvas>
+
+      <!-- Overlay Menu System -->
+      <div class="overlay" id="menu-overlay">
+        <!-- Main Menu -->
+        <div class="panel" id="main-menu">
+          <h2 class="menu-title">RATION RUN</h2>
+          <p class="menu-subtitle">Rescue survivors and deliver supplies to the safe zone.</p>
+          <div class="menu-buttons">
+            <button class="btn primary" id="btn-play" type="button">Play</button>
+            <button class="btn" id="btn-levels" type="button">Level Selection</button>
+            <button class="btn" id="btn-howto" type="button">How to Play</button>
+            <button class="btn" id="btn-settings" type="button">Settings</button>
+          </div>
+          <p class="selected-level-note">Selected: <strong id="selected-level-label">Level 1 — Outskirts</strong></p>
+        </div>
+
+        <!-- Level Selection -->
+        <div class="panel hidden" id="levels-panel">
+          <h2 class="panel-title">Level Selection</h2>
+          <div class="level-grid" id="level-grid"></div>
+          <div class="panel-actions">
+            <button class="btn" data-back="main-menu" type="button">Back</button>
+            <button class="btn primary" id="btn-play-selected" type="button">Start Level</button>
+          </div>
+        </div>
+
+        <!-- How to Play -->
+        <div class="panel hidden" id="howto-panel">
+          <h2 class="panel-title">How to Play</h2>
+          <ul class="howto-list">
+            <li><strong>Move:</strong> Use <kbd>WASD</kbd> or <kbd>Arrow Keys</kbd> to navigate the map.</li>
+            <li><strong>Collect Food:</strong> Walk over golden <strong>Food Boxes</strong> to pick them up.</li>
+            <li><strong>Recruit Survivors:</strong> Approach waiting survivors (red pulsing ring) so they follow you.</li>
+            <li><strong>Deliver &amp; Rescue:</strong> Bring food and survivors into the green <strong>Rescue Area</strong> to score them.</li>
+          </ul>
+          <div class="panel-actions">
+            <button class="btn primary" data-back="main-menu" type="button">Back</button>
+          </div>
+        </div>
+
+        <!-- Settings -->
+        <div class="panel hidden" id="settings-panel">
+          <h2 class="panel-title">Settings</h2>
+          <div class="settings-list">
+            <label class="setting-row">
+              <span>Player Speed</span>
+              <select id="setting-speed">
+                <option value="180">Slow</option>
+                <option value="220" selected>Normal</option>
+                <option value="280">Fast</option>
+              </select>
+            </label>
+            <label class="setting-row">
+              <span>Show Ground Grid</span>
+              <input type="checkbox" id="setting-grid" checked />
+            </label>
+            <label class="setting-row">
+              <span>Show Name Tags</span>
+              <input type="checkbox" id="setting-labels" checked />
+            </label>
+            <label class="setting-row">
+              <span>Sound Effects</span>
+              <input type="checkbox" id="setting-sound" checked />
+            </label>
+          </div>
+          <div class="panel-actions">
+            <button class="btn primary" data-back="main-menu" type="button">Back</button>
+          </div>
+        </div>
+      </div>
     </main>
 
     <footer class="controls-bar">
@@ -44,7 +114,10 @@
         <span>Approach <strong>Survivors</strong> to recruit</span>
         <span>Return to the <strong>Rescue Area</strong> to drop off</span>
       </div>
-      <button id="restart-btn" type="button">Restart</button>
+      <div class="footer-actions">
+        <button id="menu-btn" type="button" class="btn-small">Menu</button>
+        <button id="restart-btn" type="button">Restart</button>
+      </div>
     </footer>
   </div>
 
