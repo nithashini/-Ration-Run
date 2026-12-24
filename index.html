@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ration Run</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <header class="hud">
+      <div class="title-block">
+        <h1>RATION RUN</h1>
+        <span class="subtitle">Escort survivors &amp; deliver supplies</span>
+      </div>
+      <div class="stats">
+        <div class="stat-card">
+          <span class="stat-label">Food Carried</span>
+          <span class="stat-value" id="food-count">0</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Escorting</span>
+          <span class="stat-value" id="escort-count">0</span>
+        </div>
+        <div class="stat-card accent">
+          <span class="stat-label">Rescued</span>
+          <span class="stat-value" id="rescued-count">0 / 4</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Delivered</span>
+          <span class="stat-value" id="delivered-count">0</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="canvas-wrap">
+      <canvas id="gameCanvas" width="960" height="580"></canvas>
+    </main>
+
+    <footer class="controls-bar">
+      <div class="controls-list">
+        <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</span>
+        <span>Walk over <strong>Food Boxes</strong> to collect</span>
+        <span>Approach <strong>Survivors</strong> to recruit</span>
+        <span>Return to the <strong>Rescue Area</strong> to drop off</span>
+      </div>
+      <button id="restart-btn" type="button">Restart</button>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
