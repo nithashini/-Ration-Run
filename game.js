@@ -5,6 +5,14 @@ const foodCountEl = document.getElementById("food-count");
 const escortCountEl = document.getElementById("escort-count");
 const rescuedCountEl = document.getElementById("rescued-count");
 const deliveredCountEl = document.getElementById("delivered-count");
+
+const invTotalEl = document.getElementById("inv-total");
+const invCollectedEl = document.getElementById("inv-collected");
+const invRemainingEl = document.getElementById("inv-remaining");
+const invSlotCarriedEl = document.getElementById("inv-slot-carried");
+const invSlotDistributedEl = document.getElementById("inv-slot-distributed");
+const invSlotDeliveredEl = document.getElementById("inv-slot-delivered");
+const invSlotCratesEl = document.getElementById("inv-slot-crates");
 const restartBtn = document.getElementById("restart-btn");
 const menuBtn = document.getElementById("menu-btn");
 
@@ -376,6 +384,21 @@ function updateHUD() {
   escortCountEl.textContent = escorting;
   rescuedCountEl.textContent = `${rescuedSurvivors} / ${totalSurvivors}`;
   deliveredCountEl.textContent = deliveredFood;
+
+  // Food inventory calculations
+  const totalFood = foodBoxes.reduce((sum, b) => sum + (b.amount ?? 0), 0);
+  const remainingInCrates = foodBoxes.reduce((sum, b) => sum + (b.remaining ?? 0), 0);
+  const distributedToSurvivors = survivors.reduce((sum, s) => sum + (s.foodReceived ?? 0), 0);
+  const collectedFood = totalFood - remainingInCrates;
+
+  invTotalEl.textContent = totalFood;
+  invCollectedEl.textContent = collectedFood;
+  invRemainingEl.textContent = remainingInCrates;
+
+  invSlotCarriedEl.textContent = player.foodCarried;
+  invSlotDistributedEl.textContent = distributedToSurvivors;
+  invSlotDeliveredEl.textContent = deliveredFood;
+  invSlotCratesEl.textContent = remainingInCrates;
 }
 
 function clamp(val, min, max) {

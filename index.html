@@ -33,6 +33,45 @@
       </div>
     </header>
 
+    <section class="inventory-panel" aria-label="Food Inventory">
+      <div class="inventory-summary">
+        <div class="inv-metric">
+          <span class="inv-label">Total Food</span>
+          <span class="inv-num" id="inv-total">0</span>
+        </div>
+        <div class="inv-metric">
+          <span class="inv-label">Collected</span>
+          <span class="inv-num amber" id="inv-collected">0</span>
+        </div>
+        <div class="inv-metric">
+          <span class="inv-label">Remaining</span>
+          <span class="inv-num green" id="inv-remaining">0</span>
+        </div>
+      </div>
+      <div class="inventory-slots">
+        <div class="inv-slot">
+          <span class="inv-icon crate">📦</span>
+          <span class="inv-slot-name">Carried</span>
+          <span class="inv-qty" id="inv-slot-carried">0</span>
+        </div>
+        <div class="inv-slot">
+          <span class="inv-icon">🍽️</span>
+          <span class="inv-slot-name">Distributed</span>
+          <span class="inv-qty" id="inv-slot-distributed">0</span>
+        </div>
+        <div class="inv-slot">
+          <span class="inv-icon">🏥</span>
+          <span class="inv-slot-name">Delivered</span>
+          <span class="inv-qty" id="inv-slot-delivered">0</span>
+        </div>
+        <div class="inv-slot">
+          <span class="inv-icon">🗺️</span>
+          <span class="inv-slot-name">In Crates</span>
+          <span class="inv-qty" id="inv-slot-crates">0</span>
+        </div>
+      </div>
+    </section>
+
     <main class="canvas-wrap">
       <canvas id="gameCanvas" width="960" height="580"></canvas>
 
