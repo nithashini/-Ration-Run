@@ -107,20 +107,23 @@ for (let i = 0; i < 65; i++) {
 const LEVELS = [
   {
     name: "Level 1 — Outskirts",
-    description: "4 survivors • 6 supply boxes",
+    description: "5 survivors • 8 supply boxes",
     survivors: [
-      { id: 1, x: 760, y: 112, radius: 14, name: "Ava", shirt: "#e06c65" },
-      { id: 2, x: 874, y: 452, radius: 14, name: "Leo", shirt: "#e88f4c" },
-      { id: 3, x: 482, y: 452, radius: 14, name: "Maya", shirt: "#d977a6" },
-      { id: 4, x: 126, y: 452, radius: 14, name: "Sam", shirt: "#7fa6e8" },
+      { id: 1, x: 760, y: 112, radius: 14, name: "Ava",  shirt: "#e06c65", hair: "#3d2618", skin: "#f5cba7", style: "ponytail", foodNeeded: 1, startHunger: 82 },
+      { id: 2, x: 874, y: 452, radius: 14, name: "Leo",  shirt: "#e88f4c", hair: "#2b2b2b", skin: "#e0ac69", style: "cap",      foodNeeded: 2, startHunger: 68 },
+      { id: 3, x: 482, y: 452, radius: 14, name: "Maya", shirt: "#d977a6", hair: "#5c3317", skin: "#c68642", style: "bun",      foodNeeded: 1, startHunger: 74 },
+      { id: 4, x: 126, y: 452, radius: 14, name: "Sam",  shirt: "#5b8fd9", hair: "#8d5524", skin: "#f1c27d", style: "bandana",  foodNeeded: 2, startHunger: 60 },
+      { id: 5, x: 482, y: 112, radius: 14, name: "Omar", shirt: "#6ea87c", hair: "#1f1f1f", skin: "#8d5524", style: "beard",    foodNeeded: 1, startHunger: 78 },
     ],
     foodBoxes: [
       { x: 310, y: 112, size: 28 },
+      { x: 630, y: 112, size: 28 },
       { x: 650, y: 282, size: 28 },
       { x: 874, y: 256, size: 28 },
       { x: 224, y: 382, size: 28 },
       { x: 696, y: 452, size: 28 },
       { x: 482, y: 185, size: 28 },
+      { x: 126, y: 310, size: 28 },
     ],
   },
   {
@@ -248,6 +251,51 @@ function renderLevelGrid() {
 
 let dustPuffs = [];
 let dustTimer = 0;
+let floatingTexts = [];
+const INTERACT_RANGE = 68;
+
+function addFloatingText(x, y, text, color = "#fde68a") {
+  floatingTexts.push({ x, y, text, color, life: 1.0, maxLife: 1.0 });
+}
+
+function getNearestInteractableSurvivor() {
+  let best = null;
+  let bestDist = INTERACT_RANGE;
+  for (const s of survivors) {
+    if (s.state !== "waiting") continue;
+    const d = distance(player.x, player.y, s.x, s.y);
+    if (d < bestDist) {
+      bestDist = d;
+      best = s;
+    }
+  }
+  return best;
+}
+
+function interactWithSurvivor() {
+  if (gameState !== "playing") return;
+  const s = getNearestInteractableSurvivor();
+  if (!s) return;
+
+  if (player.foodCarried > 0 && s.foodReceived < s.foodNeeded) {
+    player.foodCarried -= 1;
+    s.foodReceived += 1;
+    s.hunger = Math.min(100, s.hunger + 38);
+    if (s.foodReceived >= s.foodNeeded) {
+      s.state = "following";
+      s.hunger = 100;
+      addFloatingText(s.x, s.y - 34, "Following you!", "#86efac");
+      playTone(620, 0.14, "triangle");
+    } else {
+      addFloatingText(s.x, s.y - 34, `Fed ${s.foodReceived}/${s.foodNeeded}`, "#fde68a");
+      playTone(500, 0.1, "sine");
+    }
+    updateHUD();
+  } else {
+    addFloatingText(s.x, s.y - 34, `Need ${s.foodNeeded - s.foodReceived} food!`, "#fca5a5");
+    playTone(220, 0.1, "sawtooth");
+  }
+}
 
 function initGame() {
   const level = LEVELS[selectedLevelIndex];
@@ -267,10 +315,13 @@ function initGame() {
   };
   dustPuffs = [];
   dustTimer = 0;
+  floatingTexts = [];
 
   survivors = level.survivors.map((s) => ({
     ...s,
     state: "waiting",
+    foodReceived: 0,
+    hunger: s.startHunger ?? 75,
   }));
 
   foodBoxes = level.foodBoxes.map((b) => ({
@@ -450,18 +501,13 @@ function update(dt) {
     }
   }
 
-  // Survivor recruitment & following
+  // Survivor hunger decay & following (waiting survivors require interaction with E)
   let targetX = player.x;
   let targetY = player.y;
 
   for (const s of survivors) {
     if (s.state === "waiting") {
-      const d = distance(player.x, player.y, s.x, s.y);
-      if (d < 56) {
-        s.state = "following";
-        hudDirty = true;
-        playTone(460, 0.1, "triangle");
-      }
+      s.hunger = Math.max(8, s.hunger - dt * 1.15);
     }
 
     if (s.state === "following") {
@@ -476,6 +522,13 @@ function update(dt) {
       targetX = s.x;
       targetY = s.y;
     }
+  }
+
+  // Update floating feedback texts
+  for (let i = floatingTexts.length - 1; i >= 0; i--) {
+    floatingTexts[i].life -= dt;
+    floatingTexts[i].y -= dt * 26;
+    if (floatingTexts[i].life <= 0) floatingTexts.splice(i, 1);
   }
 
   // Rescue area drop-off
@@ -933,6 +986,8 @@ function drawFoodBoxes() {
 }
 
 function drawSurvivors() {
+  const nearest = gameState === "playing" ? getNearestInteractableSurvivor() : null;
+
   for (const s of survivors) {
     ctx.save();
     ctx.translate(s.x, s.y);
@@ -945,9 +1000,10 @@ function drawSurvivors() {
 
     // Status ring for waiting survivors
     if (s.state === "waiting") {
-      const r = s.radius + 8 + Math.sin(pulseTime * 4 + s.id) * 2.5;
-      ctx.strokeStyle = "rgba(248, 113, 113, 0.85)";
-      ctx.lineWidth = 2.5;
+      const isNear = nearest && nearest.id === s.id;
+      const r = s.radius + (isNear ? 10 : 8) + Math.sin(pulseTime * 4 + s.id) * 2.5;
+      ctx.strokeStyle = isNear ? "rgba(253, 224, 71, 0.95)" : "rgba(248, 113, 113, 0.85)";
+      ctx.lineWidth = isNear ? 3 : 2.2;
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.stroke();
@@ -968,12 +1024,110 @@ function drawSurvivors() {
     ctx.fill();
     ctx.stroke();
 
-    // Head
-    ctx.fillStyle = "#f2c6a0";
+    // Head with unique skin tone
+    ctx.fillStyle = s.skin || "#f2c6a0";
     ctx.beginPath();
     ctx.arc(0, -1, s.radius * 0.58, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+
+    // Unique hairstyle / accessory
+    ctx.fillStyle = s.hair || "#2b2b2b";
+    if (s.style === "ponytail") {
+      ctx.beginPath();
+      ctx.arc(0, -4, 7.2, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(-8, -3, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (s.style === "cap") {
+      ctx.fillStyle = "#334155";
+      ctx.beginPath();
+      ctx.arc(0, -3.5, 7.6, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(-2, -3.5, 10, 3.2);
+    } else if (s.style === "bun") {
+      ctx.beginPath();
+      ctx.arc(0, -3.5, 7.2, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, -10.5, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (s.style === "bandana") {
+      ctx.fillStyle = "#dc2626";
+      ctx.fillRect(-7.5, -6, 15, 4);
+      ctx.beginPath();
+      ctx.moveTo(-7.5, -4);
+      ctx.lineTo(-12, -1);
+      ctx.lineTo(-7.5, -1);
+      ctx.closePath();
+      ctx.fill();
+    } else if (s.style === "beard") {
+      ctx.beginPath();
+      ctx.arc(0, -4, 7, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, 2.5, 5.5, 0, Math.PI);
+      ctx.fill();
+    }
+
+    // Above-head UI for waiting survivors: hunger bar + food requirement badge
+    if (s.state === "waiting") {
+      const barW = 36;
+      const barH = 5;
+      const barY = -s.radius - 13;
+      const pct = clamp(s.hunger / 100, 0, 1);
+
+      ctx.fillStyle = "rgba(15, 20, 16, 0.85)";
+      ctx.beginPath();
+      ctx.roundRect(-barW / 2 - 1, barY - 1, barW + 2, barH + 2, 3);
+      ctx.fill();
+
+      ctx.fillStyle = pct > 0.55 ? "#4ade80" : pct > 0.3 ? "#fbbf24" : "#f87171";
+      ctx.beginPath();
+      ctx.roundRect(-barW / 2, barY, barW * pct, barH, 2);
+      ctx.fill();
+
+      // Food requirement pill
+      const pillY = barY - 12;
+      ctx.fillStyle = "rgba(20, 24, 21, 0.9)";
+      ctx.strokeStyle = "#f2b749";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(-21, pillY - 8, 42, 16, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Tiny food crate icon inside pill
+      ctx.fillStyle = "#e3ad54";
+      ctx.fillRect(-15, pillY - 4, 8, 8);
+      ctx.fillStyle = "#b93c2e";
+      ctx.fillRect(-12, pillY - 4, 2, 8);
+      ctx.fillRect(-15, pillY - 1, 8, 2);
+
+      // Requirement text (e.g. 0/2)
+      ctx.fillStyle = "#fff";
+      ctx.font = "700 10px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`${s.foodReceived}/${s.foodNeeded}`, -4, pillY + 0.5);
+
+      // Interactive prompt when player is close
+      if (nearest && nearest.id === s.id) {
+        const promptText = player.foodCarried > 0 ? "[E] Feed" : "[E] Need Food";
+        const pw = player.foodCarried > 0 ? 58 : 82;
+        const py = pillY - 20;
+        ctx.fillStyle = player.foodCarried > 0 ? "#4ade80" : "#f87171";
+        ctx.beginPath();
+        ctx.roundRect(-pw / 2, py - 8, pw, 16, 5);
+        ctx.fill();
+
+        ctx.fillStyle = "#111612";
+        ctx.font = "800 10px 'Segoe UI', system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(promptText, 0, py + 0.5);
+      }
+    }
 
     // Name tag
     if (settings.showLabels) {
@@ -982,10 +1136,27 @@ function drawSurvivors() {
       ctx.lineWidth = 3;
       ctx.font = "700 11px 'Segoe UI', system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.strokeText(s.name, 0, -s.radius - 8);
-      ctx.fillText(s.name, 0, -s.radius - 8);
+      ctx.textBaseline = "alphabetic";
+      ctx.strokeText(s.name, 0, s.radius + 14);
+      ctx.fillText(s.name, 0, s.radius + 14);
     }
 
+    ctx.restore();
+  }
+}
+
+function drawFloatingTexts() {
+  for (const ft of floatingTexts) {
+    const alpha = clamp(ft.life / ft.maxLife, 0, 1);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = "800 12px 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.strokeStyle = "rgba(0,0,0,0.75)";
+    ctx.lineWidth = 3;
+    ctx.strokeText(ft.text, ft.x, ft.y);
+    ctx.fillStyle = ft.color;
+    ctx.fillText(ft.text, ft.x, ft.y);
     ctx.restore();
   }
 }
@@ -1119,6 +1290,7 @@ function draw() {
   drawSurvivors();
   drawPlayer();
   drawTrees();
+  drawFloatingTexts();
 }
 
 let lastTime = performance.now();
@@ -1131,8 +1303,11 @@ function loop(now) {
 }
 
 window.addEventListener("keydown", (e) => {
-  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
     e.preventDefault();
+  }
+  if ((e.code === "KeyE" || e.code === "Space") && !e.repeat) {
+    interactWithSurvivor();
   }
   keys.add(e.code);
 });
